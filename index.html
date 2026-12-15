@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Annual Leave Tracking Ledger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Crisp ledger grid lines */
+    .ledger-grid th,
+    .ledger-grid td {
+      border: 1px solid #cbd5e1;
+    }
+
+    .page2-grid th,
+    .page2-grid td {
+      border: 1px solid #1e293b;
+    }
+
+    /* Print styling for clean two-sheet / ledger output */
+    @media print {
+      @page {
+        size: landscape;
+        margin: 0.35in;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 10px !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .print-only-header {
+        display: block !important;
+      }
+
+      .app-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .ledger-sheet {
+        box-shadow: none !important;
+        border: 1px solid #0f172a !important;
+        border-radius: 0 !important;
+        padding: 8px !important;
+        margin-bottom: 12px !important;
+      }
+
+      .page-break-before {
+        break-before: page;
+        page-break-before: always;
+      }
+
+      .avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen antialiased">
+  <div id="app" class="app-container max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- Top Application Toolbar (Hidden in Print) -->
+    <header class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#18283b] text-white font-bold text-sm shadow-sm">
+              LT
+            </span>
+            <div>
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
+                Annual Leave Tracking Ledger
+              </h1>
+              <p class="text-xs text-slate-500">
+                Interactive employee leave records, balances &amp; print-ready ledger sheets
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btnOpenAddModal"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5"
+          >
+            <span>+ Add Leave Entry</span>
+          </button>
+
+          <button
+            id="btnPrintRecord"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-[#18283b] hover:bg-slate-800 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5"
+          >
+            <span>🖨️ Print Record</span>
+          </button>
+
+          <button
+            id="btnExportJson"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition"
+          >
+            Export JSON
+          </button>
+
+          <button
+            id="btnExportCsv"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition"
+          >
+            Export CSV
+          </button>
+
+          <label
+            for="importFileInput"
+            class="cursor-pointer px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition"
+          >
+            Import Backup
+          </label>
+          <input id="importFileInput" type="file" accept=".json,.csv" class="hidden" />
+
+          <button
+            id="btnResetSample"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-medium border border-amber-200 transition"
+            title="Restore sample dataset"
+          >
+            Reset Sample
+          </button>
+        </div>
+      </div>
+
+      <!-- Employee Selector, Add Employee, As-Of Filter & Category Filter -->
+      <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <!-- Employee Selector -->
+        <div>
+          <label for="employeeSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Employee Record
+          </label>
+          <div class="flex gap-1.5">
+            <select
+              id="employeeSelect"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            ></select>
+            <button
+              id="btnAddEmployee"
+              type="button"
+              class="shrink-0 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition"
+              title="Add new employee"
+            >
+              + Emp
+            </button>
+          </div>
+        </div>
+
+        <!-- As of Date Filter -->
+        <div>
+          <label for="asOfDateInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            As of Date Cutoff
+          </label>
+          <div class="flex gap-1.5">
+            <input
+              id="asOfDateInput"
+              type="date"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              id="btnClearAsOf"
+              type="button"
+              class="shrink-0 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium border border-slate-300 transition"
+              title="Show all dates"
+            >
+              All
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Filter -->
+        <div>
+          <label for="categoryFilterSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Filter Leave Category
+          </label>
+          <select
+            id="categoryFilterSelect"
+            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="ALL">All Categories (6 Types)</option>
+            <option value="SPL">Special Privilege Leave (SPL)</option>
+            <option value="WL">Wellness Leave (WL)</option>
+            <option value="EL">Emergency Leave (EL)</option>
+            <option value="FL">Force Leave (FL)</option>
+            <option value="VL">Vacation Leave (VL)</option>
+            <option value="SL">Sick Leave (SL)</option>
+          </select>
+        </div>
+
+        <!-- Page 2 As-Of / Forward Period Label -->
+        <div>
+          <label for="page2LabelInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Summary / Carryover Period Label
+          </label>
+          <input
+            id="page2LabelInput"
+            type="text"
+            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder="e.g. AS OF JAN 2027"
+          />
+        </div>
+      </div>
+
+      <!-- Status / Toast Banner -->
+      <div id="statusBanner" class="hidden mt-3 rounded-xl px-3.5 py-2 text-xs font-medium flex items-center justify-between">
+        <span id="statusBannerText"></span>
+        <button id="btnDismissBanner" type="button" class="ml-3 font-bold opacity-70 hover:opacity-100">✕</button>
+      </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- LEDGER SHEET VIEW (Mirrors Page 1 & Page 2 Printable Layout)          -->
+    <!-- ===================================================================== -->
+    <section id="ledgerSection" class="space-y-6">
+
+      <!-- PAGE 1: ANNUAL LEAVE TRACKING LEDGER (6 Category Columns) -->
+      <div class="ledger-sheet bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5 overflow-x-auto">
+        <div class="flex items-center justify-between mb-2 no-print">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Page 1 — Leave Entries &amp; Totals</span>
+          <span id="activeFilterBadge" class="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full"></span>
+        </div>
+
+        <!-- Top Employee + Title Bar -->
+        <div class="grid grid-cols-12 border-2 border-[#18283b] rounded-t-lg overflow-hidden avoid-break">
+          <div class="col-span-12 sm:col-span-3 bg-white text-[#18283b] font-extrabold text-sm sm:text-base px-3 py-2 border-b sm:border-b-0 sm:border-r-2 border-[#18283b] flex items-center justify-between sm:justify-start">
+            <span id="displayEmployeeName">EULO B. BASAS</span>
+          </div>
+          <div class="col-span-12 sm:col-span-9 bg-[#18283b] text-white font-extrabold text-sm sm:text-base tracking-wide px-3 py-2 flex items-center justify-center uppercase">
+            ANNUAL LEAVE TRACKING LEDGER
+          </div>
+        </div>
+
+        <!-- Main 6-Category Table -->
+        <table id="page1Table" class="w-full min-w-[820px] border-collapse ledger-grid text-xs avoid-break">
+          <thead id="page1Thead"></thead>
+          <tbody id="page1Tbody"></tbody>
+          <tfoot id="page1Tfoot"></tfoot>
+        </table>
+
+        <!-- Grand Total Bar (Matches "AS OF OCTOBER 9, 2026 TOTAL NUMBER OF LEAVE AVAILED : 28.5 Days") -->
+        <div id="grandTotalBar" class="mt-2 border-2 border-[#18283b] rounded-b-lg overflow-hidden grid grid-cols-12 avoid-break">
+          <div id="grandTotalLabel" class="col-span-9 bg-[#18283b] text-white font-bold text-xs sm:text-sm tracking-wide px-3 py-2 flex items-center justify-end uppercase">
+            AS OF OCTOBER 9, 2026 TOTAL NUMBER OF LEAVE AVAILED :
+          </div>
+          <div id="grandTotalValue" class="col-span-3 bg-[#0f1c2e] text-white font-extrabold text-sm sm:text-base px-4 py-2 flex items-center justify-center border-l-2 border-white">
+            28.5 Days
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGE 2: SUMMARY & REMAINING LEAVE / BALANCE PANEL -->
+      <div class="ledger-sheet page-break-before bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 no-print">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Page 2 — Summary &amp; Leave Balance Ledger</span>
+          <span class="text-xs text-slate-500">Click any entitlement or balance cell to adjust leave credits</span>
+        </div>
+
+        <!-- Top Employee + Title Bar (Page 2) -->
+        <div class="grid grid-cols-12 border-2 border-[#18283b] rounded-t-lg overflow-hidden avoid-break">
+          <div class="col-span-12 sm:col-span-3 bg-white text-[#18283b] font-extrabold text-sm sm:text-base px-3 py-2 border-b sm:border-b-0 sm:border-r-2 border-[#18283b] flex items-center">
+            <span id="displayEmployeeNamePage2">EULO B. BASAS</span>
+          </div>
+          <div class="col-span-12 sm:col-span-9 bg-[#18283b] text-white font-extrabold text-sm sm:text-base tracking-wide px-3 py-2 flex items-center justify-center uppercase">
+            ANNUAL LEAVE TRACKING LEDGER
+          </div>
+        </div>
+
+        <!-- Page 2 Summary & Balance Grid -->
+        <div id="page2Container" class="mt-2 avoid-break"></div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- INTERACTIVE LEAVE ENTRIES MANAGER TABLE (Hidden in Print)             -->
+    <!-- ===================================================================== -->
+    <section class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Leave Entries Management</h2>
+          <p class="text-xs text-slate-500">Edit, delete, or inspect individual entries for the selected employee</p>
+        </div>
+        <div id="entriesCountBadge" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+          0 entries
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+            <tr>
+              <th class="py-2.5 px-3">Category</th>
+              <th class="py-2.5 px-3">Dates Text</th>
+              <th class="py-2.5 px-3">Entry Date</th>
+              <th class="py-2.5 px-3 text-right">Days</th>
+              <th class="py-2.5 px-3">Notes</th>
+              <th class="py-2.5 px-3 text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="entriesManagerBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: ADD / EDIT LEAVE ENTRY                                         -->
+  <!-- ===================================================================== -->
+  <div id="entryModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 sm:p-6">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 id="entryModalTitle" class="text-base sm:text-lg font-bold text-slate-900">Add Leave Entry</h3>
+        <button id="btnCloseEntryModal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+
+      <form id="entryForm" class="mt-4 space-y-3.5">
+        <input type="hidden" id="entryIdInput" />
+
+        <div>
+          <label for="entryCategoryInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+            Leave Category
+          </label>
+          <select
+            id="entryCategoryInput"
+            required
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="SPL">Special Privilege Leave (SPL)</option>
+            <option value="WL">Wellness Leave (WL)</option>
+            <option value="EL">Emergency Leave (EL)</option>
+            <option value="FL">Force Leave (FL)</option>
+            <option value="VL">Vacation Leave (VL)</option>
+            <option value="SL">Sick Leave (SL)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="entryDatesTextInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Dates Text (Ledger)
+            </label>
+            <input
+              id="entryDatesTextInput"
+              type="text"
+              required
+              placeholder="e.g. JAN 9, MARCH 2,3,4, OCT 19"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div>
+            <label for="entryDaysInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+              Days
+            </label>
+            <input
+              id="entryDaysInput"
+              type="number"
+              step="0.5"
+              min="0.5"
+              required
+              placeholder="0.5, 1.0, 1.5, 2.0"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="entryIsoDateInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+            Date (for "As of" filtering &amp; sorting)
+          </label>
+          <input
+            id="entryIsoDateInput"
+            type="date"
+            required
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div>
+          <label for="entryNotesInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+            Remarks / Notes (Optional)
+          </label>
+          <input
+            id="entryNotesInput"
+            type="text"
+            placeholder="Optional note..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button
+            id="btnCancelEntryModal"
+            type="button"
+            class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition"
+          >
+            Save Entry
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: ADD EMPLOYEE                                                   -->
+  <!-- ===================================================================== -->
+  <div id="employeeModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="text-base font-bold text-slate-900">Add New Employee</h3>
+        <button id="btnCloseEmployeeModal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <form id="employeeForm" class="mt-4 space-y-3">
+        <div>
+          <label for="newEmployeeNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+            Employee Full Name
+          </label>
+          <input
+            id="newEmployeeNameInput"
+            type="text"
+            required
+            placeholder="e.g. MARIA SANTOS"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold uppercase text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button id="btnCancelEmployeeModal" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-700">
+            Cancel
+          </button>
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
+            Create Record
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: QUICK BALANCE / ENTITLEMENT ADJUSTMENT                       -->
+  <!-- ===================================================================== -->
+  <div id="balanceModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="text-base font-bold text-slate-900">Adjust Leave Entitlements &amp; Balances</h3>
+        <button id="btnCloseBalanceModal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <form id="balanceForm" class="mt-4 space-y-3 text-xs">
+        <p class="text-slate-500">
+          Set beginning credits / annual entitlement for each leave type. Remaining balance is calculated as <strong>Entitlement − Availed</strong>.
+        </p>
+        <div id="balanceInputsGrid" class="grid grid-cols-2 gap-2.5"></div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button id="btnCancelBalanceModal" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 font-medium text-slate-700">
+            Cancel
+          </button>
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            Save Credits
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Annual Leave Tracking Ledger Application
+     * State management, localStorage persistence, dynamic calculations,
+     * Page 1 & Page 2 ledger rendering, CSV/JSON backup, and print layout.
+     */
+    (function () {
+      const STORAGE_KEY = "ANNUAL_LEAVE_TRACKING_LEDGER_V1";
+
+      // Color-coded category definitions matching the spreadsheet image
+      const CATEGORIES = [
+        {
+          code: "SPL",
+          label: "SPECIAL PRIVILEGE LEAVE",
+          shortLabel: "SPL",
+          headerBg: "#1d4ed8", // Royal Blue
+          subBg: "#eff6ff",
+          rowTint: "#f8fbff",
+          totalColor: "#dc2626"
+        },
+        {
+          code: "WL",
+          label: "WELLNESS LEAVE",
+          shortLabel: "WL",
+          headerBg: "#0e7490", // Teal
+          subBg: "#ecfeff",
+          rowTint: "#f7fdfe",
+          totalColor: "#dc2626"
+        },
+        {
+          code: "EL",
+          label: "EMERGENCY LEAVE",
+          shortLabel: "EL",
+          headerBg: "#d97706", // Orange/Amber
+          subBg: "#fffbeb",
+          rowTint: "#fffdf7",
+          totalColor: "#dc2626"
+        },
+        {
+          code: "FL",
+          label: "FORCE LEAVE",
+          shortLabel: "FL",
+          headerBg: "#dc2626", // Red/Coral
+          subBg: "#fef2f2",
+          rowTint: "#fffafa",
+          totalColor: "#dc2626"
+        },
+        {
+          code: "VL",
+          label: "VACATION LEAVE",
+          shortLabel: "VL",
+          headerBg: "#15803d", // Green
+          subBg: "#f0fdf4",
+          rowTint: "#f9fefb",
+          totalColor: "#15803d"
+        },
+        {
+          code: "SL",
+          label: "SICK LEAVE",
+          shortLabel: "SL",
+          headerBg: "#be185d", // Magenta/Rose
+          subBg: "#fdf2f8",
+          rowTint: "#fffafd",
+          totalColor: "#0f172a"
+        }
+      ];
+
+      // Sample dataset pre-populated with "EULO B. BASAS" and entries from the image
+      function createSampleData() {
+        return {
+          activeEmployeeId: "emp-eulo-basas",
+          asOfDate: "2026-10-19",
+          page2Label: "AS OF JAN 2027",
+          employees: {
+            "emp-eulo-basas": {
+              id: "emp-eulo-basas",
+              name: "EULO B. BASAS",
+              // Entitlements set so VL shows -2.5 DAYS balance when VL availed = 6.0 (e.g., 3.5 - 6.0 = -2.5)
+              entitlements: {
+                FL: 0,
+                VL: 3.5,
+                EL: 1.5,
+                WL: 5.0,
+                SPL: 3.0,
+                SL: 13.0
+              },
+              entries: [
+                // SPL: JAN 9 (1.0), MARCH 5, 6 (2.0) -> 3.0; plus OCT 19 (0.5) -> 3.5 total with Oct 19
+                { id: "e1", category: "SPL", datesText: "JAN 9", date: "2026-01-09", days: 1.0, notes: "" },
+                { id: "e2", category: "SPL", datesText: "MARCH 5, 6", date: "2026-03-06", days: 2.0, notes: "" },
+
+                // WL: MARCH 2,3,4 (3.0), JUNE 17, 18 (2.0) -> 5.0
+                { id: "e3", category: "WL", datesText: "MARCH 2,3,4", date: "2026-03-04", days: 3.0, notes: "" },
+                { id: "e4", category: "WL", datesText: "JUNE 17, 18", date: "2026-06-18", days: 2.0, notes: "" },
+
+                // EL: JULY 29 (1.0), AUG 17 (0.5) -> 1.5
+                { id: "e5", category: "EL", datesText: "JULY 29", date: "2026-07-29", days: 1.0, notes: "" },
+                { id: "e6", category: "EL", datesText: "AUG 17", date: "2026-08-17", days: 0.5, notes: "" },
+
+                // FL: 0.0
+
+                // VL: JUNE 11, 15, 16 (3.0), JULY 30 (1.0), OCT 15, 16 (2.0) -> 6.0
+                { id: "e7", category: "VL", datesText: "JUNE 11, 15, 16", date: "2026-06-16", days: 3.0, notes: "" },
+                { id: "e8", category: "VL", datesText: "JULY 30", date: "2026-07-30", days: 1.0, notes: "" },
+                { id: "e9", category: "VL", datesText: "OCT 15, 16", date: "2026-10-16", days: 2.0, notes: "" },
+
+                // SL: 13.0 total across entries
+                { id: "e10", category: "SL", datesText: "JAN 6", date: "2026-01-06", days: 0.5, notes: "" },
+                { id: "e11", category: "SL", datesText: "JAN 29", date: "2026-01-29", days: 0.5, notes: "" },
+                { id: "e12", category: "SL", datesText: "JAN 30", date: "2026-01-30", days: 0.5, notes: "" },
+                { id: "e13", category: "SL", datesText: "FEB 6", date: "2026-02-06", days: 1.0, notes: "" },
+                { id: "e14", category: "SL", datesText: "MARCH 10", date: "2026-03-10", days: 0.5, notes: "" },
+                { id: "e15", category: "SL", datesText: "APRIL 10", date: "2026-04-10", days: 1.0, notes: "" },
+                { id: "e16", category: "SL", datesText: "APRIL 24, 27", date: "2026-04-27", days: 1.5, notes: "" },
+                { id: "e17", category: "SL", datesText: "MAY 12, 13", date: "2026-05-13", days: 1.5, notes: "" },
+                { id: "e18", category: "SL", datesText: "JUNE 19", date: "2026-06-19", days: 1.0, notes: "" },
+                { id: "e19", category: "SL", datesText: "JUNE 25", date: "2026-06-25", days: 0.5, notes: "" },
+                { id: "e20", category: "SL", datesText: "JUNE 29", date: "2026-06-29", days: 0.5, notes: "" },
+                { id: "e21", category: "SL", datesText: "JULY 16, 17", date: "2026-07-17", days: 1.5, notes: "" },
+                { id: "e22", category: "SL", datesText: "AUG 4", date: "2026-08-04", days: 0.5, notes: "" },
+                { id: "e23", category: "SL", datesText: "SEPT 17", date: "2026-09-17", days: 0.5, notes: "" },
+                { id: "e24", category: "SL", datesText: "SEPT 22", date: "2026-09-22", days: 0.5, notes: "" },
+                { id: "e25", category: "SL", datesText: "OCT 2", date: "2026-10-02", days: 1.0, notes: "" },
+
+                // October 19, 2026 entry of 0.5 SPL (brings grand total from 28.0 to 28.5 Days)
+                { id: "e26", category: "SPL", datesText: "OCT 19", date: "2026-10-19", days: 0.5, notes: "Oct 19, 2026 SPL" }
+              ]
+            }
+          }
+        };
+      }
+
+      let state = loadState();
+      let categoryFilter = "ALL";
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createSampleData();
+          const parsed = JSON.parse(raw);
+          if (!parsed.employees || !parsed.activeEmployeeId || !parsed.employees[parsed.activeEmployeeId]) {
+            return createSampleData();
+          }
+          return parsed;
+        } catch (err) {
+          console.error("Failed to load state:", err);
+          return createSampleData();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error("Failed to save state:", err);
+          showBanner("Unable to save changes to browser storage.", "error");
+        }
+      }
+
+      function showBanner(message, type = "info") {
+        const banner = document.getElementById("statusBanner");
+        const text = document.getElementById("statusBannerText");
+        banner.classList.remove("hidden", "bg-blue-50", "text-blue-800", "border-blue-200", "bg-emerald-50", "text-emerald-800", "border-emerald-200", "bg-red-50", "text-red-800", "border-red-200");
+        banner.classList.add("border");
+        if (type === "success") {
+          banner.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+        } else if (type === "error") {
+          banner.classList.add("bg-red-50", "text-red-800", "border-red-200");
+        } else {
+          banner.classList.add("bg-blue-50", "text-blue-800", "border-blue-200");
+        }
+        text.textContent = message;
+      }
+
+      function getCurrentEmployee() {
+        return state.employees[state.activeEmployeeId];
+      }
+
+      function getFilteredEntries() {
+        const emp = getCurrentEmployee();
+        return emp.entries.filter((entry) => {
+          if (state.asOfDate && entry.date && entry.date > state.asOfDate) {
+            return false;
+          }
+          if (categoryFilter !== "ALL" && entry.category !== categoryFilter) {
+            return false;
+          }
+          return true;
+        });
+      }
+
+      function formatDays(num) {
+        const val = Number(num) || 0;
+        return Number.isInteger(val) ? val.toFixed(1) : String(Number(val.toFixed(2)));
+      }
+
+      function formatAsOfHeaderDate(isoStr) {
+        if (!isoStr) return "ALL DATES";
+        const parts = isoStr.split("-");
+        if (parts.length !== 3) return isoStr.toUpperCase();
+        const months = [
+          "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+          "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+        ];
+        const year = parts[0];
+        const monthIdx = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        const monthName = months[monthIdx] || parts[1];
+        return `${monthName} ${day}, ${year}`;
+      }
+
+      function computeTotals(entries) {
+        const totals = { SPL: 0, WL: 0, EL: 0, FL: 0, VL: 0, SL: 0 };
+        for (const e of entries) {
+          if (totals.hasOwnProperty(e.category)) {
+            totals[e.category] += Number(e.days) || 0;
+          }
+        }
+        const grandTotal = Object.values(totals).reduce((sum, v) => sum + v, 0);
+        return { totals, grandTotal };
+      }
+
+      // Render all UI components
+      function renderAll() {
+        const emp = getCurrentEmployee();
+
+        // Populate Employee selector
+        const empSelect = document.getElementById("employeeSelect");
+        empSelect.innerHTML = Object.values(state.employees)
+          .map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === emp.id ? "selected" : ""}>${escapeHtml(e.name)}</option>`)
+          .join("");
+
+        document.getElementById("displayEmployeeName").textContent = emp.name;
+        document.getElementById("displayEmployeeNamePage2").textContent = emp.name;
+        document.getElementById("asOfDateInput").value = state.asOfDate || "";
+        document.getElementById("page2LabelInput").value = state.page2Label || "AS OF JAN 2027";
+        document.getElementById("categoryFilterSelect").value = categoryFilter;
+
+        const filtered = getFilteredEntries();
+        const { totals, grandTotal } = computeTotals(filtered);
+
+        // Active filter badge
+        const badge = document.getElementById("activeFilterBadge");
+        const asOfText = state.asOfDate ? `As of ${formatAsOfHeaderDate(state.asOfDate)}` : "All Dates";
+        const catText = categoryFilter === "ALL" ? "All Categories" : categoryFilter;
+        badge.textContent = `${asOfText} • ${catText}`;
+
+        renderPage1(filtered, totals, grandTotal);
+        renderPage2(emp, totals, grandTotal);
+        renderEntriesManager(filtered);
+      }
+
+      function renderPage1(filteredEntries, totals, grandTotal) {
+        const thead = document.getElementById("page1Thead");
+        const tbody = document.getElementById("page1Tbody");
+        const tfoot = document.getElementById("page1Tfoot");
+
+        // Header rows: Category title + DATES | DAYS subheaders
+        let topRowHtml = "<tr>";
+        let subRowHtml = "<tr>";
+
+        for (const cat of CATEGORIES) {
+          const dimmed = categoryFilter !== "ALL" && categoryFilter !== cat.code ? "opacity-40" : "";
+          topRowHtml += `
+            <th colspan="2" class="${dimmed} text-white font-extrabold text-[11px] sm:text-xs py-2 px-1.5 text-center uppercase tracking-tight" style="background-color:${cat.headerBg}">
+              ${cat.label}
+            </th>
+          `;
+          subRowHtml += `
+            <th class="${dimmed} font-bold text-[10px] sm:text-[11px] py-1 px-1 text-center text-slate-800" style="background-color:${cat.subBg}">DATES</th>
+            <th class="${dimmed} font-bold text-[10px] sm:text-[11px] py-1 px-1 text-center text-slate-800 w-12" style="background-color:${cat.subBg}">DAYS</th>
+          `;
+        }
+        topRowHtml += "</tr>";
+        subRowHtml += "</tr>";
+        thead.innerHTML = topRowHtml + subRowHtml;
+
+        // Group entries by category
+        const byCat = {};
+        for (const cat of CATEGORIES) {
+          byCat[cat.code] = filteredEntries.filter((e) => e.category === cat.code);
+        }
+
+        const maxRows = Math.max(8, ...CATEGORIES.map((c) => byCat[c.code].length));
+        let bodyHtml = "";
+
+        for (let r = 0; r < maxRows; r++) {
+          bodyHtml += "<tr>";
+          for (const cat of CATEGORIES) {
+            const item = byCat[cat.code][r];
+            const dimmed = categoryFilter !== "ALL" && categoryFilter !== cat.code ? "opacity-35" : "";
+            if (item) {
+              bodyHtml += `
+                <td class="${dimmed} py-1 px-1.5 font-semibold text-slate-900 whitespace-nowrap" style="background-color:${cat.rowTint}" title="${escapeHtml(item.notes || item.datesText)}">
+                  ${escapeHtml(item.datesText)}
+                </td>
+                <td class="${dimmed} py-1 px-1.5 font-bold text-right text-slate-900 tabular-nums" style="background-color:${cat.rowTint}">
+                  ${Number(item.days).toFixed(1)}
+                </td>
+              `;
+            } else {
+              bodyHtml += `
+                <td class="${dimmed} py-1 px-1.5" style="background-color:${cat.rowTint}">&nbsp;</td>
+                <td class="${dimmed} py-1 px-1.5" style="background-color:${cat.rowTint}">&nbsp;</td>
+              `;
+            }
+          }
+          bodyHtml += "</tr>";
+        }
+        tbody.innerHTML = bodyHtml;
+
+        // Totals row
+        let footHtml = '<tr class="bg-white font-extrabold text-xs border-t-2 border-slate-800">';
+        for (const cat of CATEGORIES) {
+          const dimmed = categoryFilter !== "ALL" && categoryFilter !== cat.code ? "opacity-40" : "";
+          const catTotal = totals[cat.code] || 0;
+          footHtml += `
+            <td class="${dimmed} py-1.5 px-1.5 text-right text-slate-900 tracking-wide">TOTAL</td>
+            <td class="${dimmed} py-1.5 px-1.5 text-right tabular-nums" style="color:${cat.totalColor}">${catTotal.toFixed(1)}</td>
+          `;
+        }
+        footHtml += "</tr>";
+        tfoot.innerHTML = footHtml;
+
+        // Grand total bar
+        const asOfDisplay = formatAsOfHeaderDate(state.asOfDate);
+        document.getElementById("grandTotalLabel").textContent = `AS OF ${asOfDisplay} TOTAL NUMBER OF LEAVE AVAILED :`;
+        document.getElementById("grandTotalValue").textContent = `${formatDays(grandTotal)} Days`;
+      }
+
+      function renderPage2(emp, totals, grandTotal) {
+        const container = document.getElementById("page2Container");
+        const ent = emp.entitlements || { FL: 0, VL: 0, EL: 0, WL: 0, SPL: 0, SL: 0 };
+
+        // Order matching Page 2 layout: FL, VL, EL, WL, SPL, plus Sick Leave total row
+        const summaryOrder = [
+          { code: "FL", label: "FORCED LEAVE", short: "FL" },
+          { code: "VL", label: "VACATION LEAVE", short: "VL" },
+          { code: "EL", label: "EMERGENCY LEAVE", short: "EL" },
+          { code: "WL", label: "WELLNESS LEAVE", short: "WL" },
+          { code: "SPL", label: "SPL", short: "SPL" }
+        ];
+
+        const slAvailed = totals.SL || 0;
+        const slEntitlement = Number(ent.SL) || 0;
+        const slRemaining = slEntitlement - slAvailed;
+
+        const subSummaryAvailed = summaryOrder.reduce((sum, item) => sum + (totals[item.code] || 0), 0);
+        const subSummaryRemaining = summaryOrder.reduce((sum, item) => {
+          const rem = (Number(ent[item.code]) || 0) - (totals[item.code] || 0);
+          return sum + rem;
+        }, 0);
+
+        const page2Label = (state.page2Label || "AS OF JAN 2027").toUpperCase();
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 no-print">
+            <div class="text-xs text-slate-600">
+              <strong>Grand Total Leave Availed (All 6 Categories):</strong>
+              <span class="font-extrabold text-[#18283b] ml-1">${formatDays(grandTotal)} Days</span>
+            </div>
+            <button
+              id="btnOpenBalanceModal"
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition"
+            >
+              ✎ Adjust Entitlements / Credits
+            </button>
+          </div>
+
+          <table class="w-full min-w-[780px] border-collapse page2-grid text-xs">
+            <thead>
+              <tr class="bg-slate-50 text-slate-900 font-bold">
+                <th class="py-1.5 px-2.5 text-left w-56 uppercase">${escapeHtml(page2Label)}</th>
+                <th class="py-1.5 px-2 text-center w-24">AVAILED</th>
+                <th class="py-1.5 px-2 text-center w-24">CREDIT</th>
+                <th class="py-1.5 px-2 text-left w-48 uppercase">REMAINING LEAVE<br><span class="text-[10px] font-semibold text-slate-600">FOR AVAILMENT</span></th>
+                <th class="py-1.5 px-2 text-center w-24">BALANCE</th>
+                <th class="py-1.5 px-2 text-center w-24">SL CREDIT</th>
+                <th class="py-1.5 px-2 text-center w-24">SL BAL</th>
+                <th class="py-1.5 px-2 text-center w-24">NOTES / REF</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="font-bold bg-white">
+                <td class="py-1.5 px-2.5 uppercase">TOTAL NO. OF LEAVE AVAILED :</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">${formatDays(grandTotal)}</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 font-semibold text-slate-700">All Categories Combined</td>
+                <td class="py-1.5 px-2 text-center font-bold tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 text-center">&nbsp;</td>
+              </tr>
+
+              <!-- Sick Leave Total Row -->
+              <tr class="bg-[#fdf2f8] font-bold">
+                <td class="py-1.5 px-2.5 uppercase text-[#be185d]">SICK LEAVE &nbsp;&nbsp;&nbsp; TOTAL</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">${formatDays(slAvailed)} DAYS</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">${formatDays(slEntitlement)}</td>
+                <td class="py-1.5 px-2 text-slate-700 font-semibold">Sick Leave Balance</td>
+                <td class="py-1.5 px-2 text-center font-extrabold tabular-nums ${slRemaining < 0 ? "text-red-600" : "text-slate-900"}">
+                  ${formatDays(slRemaining)}
+                </td>
+                <td class="py-1.5 px-2 text-center tabular-nums">${formatDays(slEntitlement)}</td>
+                <td class="py-1.5 px-2 text-center font-bold tabular-nums">${formatDays(slRemaining)}</td>
+                <td class="py-1.5 px-2 text-center text-[11px] text-slate-600">SL: ${formatDays(slAvailed)}d</td>
+              </tr>
+
+              <!-- FL, VL, EL, WL, SPL Rows -->
+              ${summaryOrder.map((row, idx) => {
+                const availed = totals[row.code] || 0;
+                const credit = Number(ent[row.code]) || 0;
+                const balance = credit - availed;
+                const isFirst = idx === 0;
+                const isLast = idx === summaryOrder.length - 1;
+                return `
+                  <tr class="bg-white font-semibold">
+                    <td class="py-1.5 px-2.5 uppercase font-bold text-slate-900">${row.label}</td>
+                    <td class="py-1.5 px-2 text-center tabular-nums font-bold">${availed > 0 ? `${formatDays(availed)} DAYS` : "—"}</td>
+                    <td class="py-1.5 px-2 text-center tabular-nums text-slate-700">${formatDays(credit)}</td>
+                    <td class="py-1.5 px-2 font-bold text-slate-900 ${isFirst ? "border-t-2 border-t-slate-900" : ""} ${isLast ? "border-b-2 border-b-slate-900" : ""}">
+                      ${row.short}
+                    </td>
+                    <td class="py-1.5 px-2 text-center font-extrabold tabular-nums ${balance < 0 ? "text-red-600" : "text-slate-900"}">
+                      ${formatDays(balance)}
+                    </td>
+                    <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                    <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                    <td class="py-1.5 px-2 text-center text-[11px] text-slate-500">${row.code}</td>
+                  </tr>
+                `;
+              }).join("")}
+
+              <!-- Page 2 Bottom Total Row -->
+              <tr class="bg-slate-100 font-extrabold border-t-2 border-slate-900">
+                <td class="py-1.5 px-2.5 text-right uppercase">TOTAL</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">${formatDays(subSummaryAvailed)} DAYS</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 uppercase">TOTAL</td>
+                <td class="py-1.5 px-2 text-center tabular-nums ${subSummaryRemaining < 0 ? "text-red-600" : "text-slate-900"}">
+                  ${formatDays(subSummaryRemaining)} DAYS
+                </td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 text-center tabular-nums">&nbsp;</td>
+                <td class="py-1.5 px-2 text-center">&nbsp;</td>
+              </tr>
+            </tbody>
+          </table>
+        `;
+
+        const btnBal = document.getElementById("btnOpenBalanceModal");
+        if (btnBal) {
+          btnBal.addEventListener("click", openBalanceModal);
+        }
+      }
+
+      function renderEntriesManager(filteredEntries) {
+        const tbody = document.getElementById("entriesManagerBody");
+        const badge = document.getElementById("entriesCountBadge");
+        badge.textContent = `${filteredEntries.length} ${filteredEntries.length === 1 ? "entry" : "entries"}`;
+
+        if (filteredEntries.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="6" class="py-6 px-4 text-center text-slate-400">
+                No leave entries match the current filter. Click "+ Add Leave Entry" to create one.
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        const sorted = [...filteredEntries].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+        const catMap = Object.fromEntries(CATEGORIES.map((c) => [c.code, c]));
+
+        tbody.innerHTML = sorted
+          .map((entry) => {
+            const cat = catMap[entry.category] || { shortLabel: entry.category, headerBg: "#334155" };
+            return `
+              <tr class="hover:bg-slate-50/80">
+                <td class="py-2 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold text-white" style="background-color:${cat.headerBg}">
+                    ${escapeHtml(entry.category)}
+                  </span>
+                </td>
+                <td class="py-2 px-3 font-semibold text-slate-900">${escapeHtml(entry.datesText)}</td>
+                <td class="py-2 px-3 text-slate-600 tabular-nums">${escapeHtml(entry.date || "-")}</td>
+                <td class="py-2 px-3 text-right font-bold text-slate-900 tabular-nums">${Number(entry.days).toFixed(1)}</td>
+                <td class="py-2 px-3 text-slate-500">${escapeHtml(entry.notes || "")}</td>
+                <td class="py-2 px-3 text-center whitespace-nowrap">
+                  <button
+                    type="button"
+                    data-edit-id="${escapeHtml(entry.id)}"
+                    class="btn-edit-entry px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold mr-1 transition"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-id="${escapeHtml(entry.id)}"
+                    class="btn-delete-entry px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold transition"
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            `;
+          })
+          .join("");
+
+        tbody.querySelectorAll(".btn-edit-entry").forEach((btn) => {
+          btn.addEventListener("click", () => openEditEntryModal(btn.getAttribute("data-edit-id")));
+        });
+
+        tbody.querySelectorAll(".btn-delete-entry").forEach((btn) => {
+          btn.addEventListener("click", () => deleteEntry(btn.getAttribute("data-delete-id")));
+        });
+      }
+
+      // Entry Modal handlers
+      function openAddEntryModal() {
+        document.getElementById("entryModalTitle").textContent = "Add Leave Entry";
+        document.getElementById("entryIdInput").value = "";
+        document.getElementById("entryCategoryInput").value = categoryFilter !== "ALL" ? categoryFilter : "SPL";
+        document.getElementById("entryDatesTextInput").value = "";
+        document.getElementById("entryDaysInput").value = "1.0";
+        document.getElementById("entryIsoDateInput").value = state.asOfDate || "2026-10-19";
+        document.getElementById("entryNotesInput").value = "";
+        showModal("entryModal");
+      }
+
+      function openEditEntryModal(id) {
+        const emp = getCurrentEmployee();
+        const entry = emp.entries.find((e) => e.id === id);
+        if (!entry) return;
+        document.getElementById("entryModalTitle").textContent = "Edit Leave Entry";
+        document.getElementById("entryIdInput").value = entry.id;
+        document.getElementById("entryCategoryInput").value = entry.category;
+        document.getElementById("entryDatesTextInput").value = entry.datesText;
+        document.getElementById("entryDaysInput").value = entry.days;
+        document.getElementById("entryIsoDateInput").value = entry.date || "";
+        document.getElementById("entryNotesInput").value = entry.notes || "";
+        showModal("entryModal");
+      }
+
+      function deleteEntry(id) {
+        const emp = getCurrentEmployee();
+        const beforeCount = emp.entries.length;
+        emp.entries = emp.entries.filter((e) => e.id !== id);
+        if (emp.entries.length < beforeCount) {
+          saveState();
+          renderAll();
+          showBanner("Leave entry removed.", "info");
+        }
+      }
+
+      // Balance Modal handlers
+      function openBalanceModal() {
+        const emp = getCurrentEmployee();
+        const ent = emp.entitlements || {};
+        const grid = document.getElementById("balanceInputsGrid");
+        const codes = ["FL", "VL", "EL", "WL", "SPL", "SL"];
+        grid.innerHTML = codes
+          .map(
+            (code) => `
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">${code} Credit (Days)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  name="ent_${code}"
+                  value="${Number(ent[code] || 0)}"
+                  class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-slate-800"
+                />
+              </div>
+            `
+          )
+          .join("");
+        showModal("balanceModal");
+      }
+
+      function showModal(id) {
+        const el = document.getElementById(id);
+        el.classList.remove("hidden");
+        el.classList.add("flex");
+      }
+
+      function hideModal(id) {
+        const el = document.getElementById(id);
+        el.classList.add("hidden");
+        el.classList.remove("flex");
+      }
+
+      // Export / Import helpers
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function exportJson() {
+        const emp = getCurrentEmployee();
+        const safeName = emp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        downloadFile(`leave-ledger-${safeName}.json`, JSON.stringify(state, null, 2), "application/json");
+        showBanner("Exported JSON backup.", "success");
+      }
+
+      function exportCsv() {
+        const emp = getCurrentEmployee();
+        const rows = [["Employee", "Category", "Dates Text", "Date", "Days", "Notes"]];
+        for (const e of emp.entries) {
+          rows.push([
+            emp.name,
+            e.category,
+            e.datesText,
+            e.date || "",
+            Number(e.days).toFixed(1),
+            e.notes || ""
+          ]);
+        }
+        const csv = rows
+          .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+          .join("\n");
+        const safeName = emp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        downloadFile(`leave-ledger-${safeName}.csv`, csv, "text/csv;charset=utf-8;");
+        showBanner("Exported CSV leave records.", "success");
+      }
+
+      function handleImportFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const text = String(ev.target.result || "");
+            if (file.name.toLowerCase().endsWith(".json")) {
+              const parsed = JSON.parse(text);
+              if (!parsed.employees || !parsed.activeEmployeeId) {
+                throw new Error("Invalid JSON ledger format.");
+              }
+              state = parsed;
+              saveState();
+              renderAll();
+              showBanner("Imported JSON backup successfully.", "success");
+            } else if (file.name.toLowerCase().endsWith(".csv")) {
+              const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+              if (lines.length < 2) throw new Error("CSV has no data rows.");
+              const emp = getCurrentEmployee();
+              const importedEntries = [];
+              for (let i = 1; i < lines.length; i++) {
+                const cols = parseCsvLine(lines[i]);
+                if (cols.length >= 5) {
+                  const cat = (cols[1] || "SPL").trim().toUpperCase();
+                  const datesText = (cols[2] || "").trim();
+                  const date = (cols[3] || "").trim();
+                  const days = parseFloat(cols[4]);
+                  const notes = (cols[5] || "").trim();
+                  if (datesText && !Number.isNaN(days) && days > 0) {
+                    importedEntries.push({
+                      id: `imp-${Date.now()}-${i}`,
+                      category: CATEGORIES.some((c) => c.code === cat) ? cat : "SPL",
+                      datesText,
+                      date,
+                      days,
+                      notes
+                    });
+                  }
+                }
+              }
+              if (importedEntries.length === 0) throw new Error("No valid leave rows found in CSV.");
+              emp.entries = importedEntries;
+              saveState();
+              renderAll();
+              showBanner(`Imported ${importedEntries.length} entries into ${emp.name}.`, "success");
+            }
+          } catch (err) {
+            showBanner(`Import failed: ${err.message}`, "error");
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      function parseCsvLine(line) {
+        const result = [];
+        let current = "";
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+              current += '"';
+              i++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === "," && !inQuotes) {
+            result.push(current);
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current);
+        return result;
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      // Bind DOM Events
+      function bindEvents() {
+        document.getElementById("btnOpenAddModal").addEventListener("click", openAddEntryModal);
+        document.getElementById("btnCloseEntryModal").addEventListener("click", () => hideModal("entryModal"));
+        document.getElementById("btnCancelEntryModal").addEventListener("click", () => hideModal("entryModal"));
+
+        document.getElementById("entryForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const emp = getCurrentEmployee();
+          const id = document.getElementById("entryIdInput").value;
+          const category = document.getElementById("entryCategoryInput").value;
+          const datesText = document.getElementById("entryDatesTextInput").value.trim().toUpperCase();
+          const days = parseFloat(document.getElementById("entryDaysInput").value);
+          const date = document.getElementById("entryIsoDateInput").value;
+          const notes = document.getElementById("entryNotesInput").value.trim();
+
+          if (!datesText || Number.isNaN(days) || days <= 0) {
+            showBanner("Please enter valid dates text and a positive number of days.", "error");
+            return;
+          }
+
+          if (id) {
+            const idx = emp.entries.findIndex((item) => item.id === id);
+            if (idx !== -1) {
+              emp.entries[idx] = { ...emp.entries[idx], category, datesText, days, date, notes };
+              showBanner("Leave entry updated.", "success");
+            }
+          } else {
+            emp.entries.push({
+              id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              category,
+              datesText,
+              days,
+              date,
+              notes
+            });
+            showBanner("New leave entry added.", "success");
+          }
+
+          saveState();
+          hideModal("entryModal");
+          renderAll();
+        });
+
+        // Employee selector & Add employee modal
+        document.getElementById("employeeSelect").addEventListener("change", (e) => {
+          state.activeEmployeeId = e.target.value;
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("btnAddEmployee").addEventListener("click", () => {
+          document.getElementById("newEmployeeNameInput").value = "";
+          showModal("employeeModal");
+        });
+
+        document.getElementById("btnCloseEmployeeModal").addEventListener("click", () => hideModal("employeeModal"));
+        document.getElementById("btnCancelEmployeeModal").addEventListener("click", () => hideModal("employeeModal"));
+
+        document.getElementById("employeeForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = document.getElementById("newEmployeeNameInput").value.trim().toUpperCase();
+          if (!name) return;
+          const newId = `emp-${Date.now()}`;
+          state.employees[newId] = {
+            id: newId,
+            name,
+            entitlements: { FL: 0, VL: 15, EL: 5, WL: 5, SPL: 3, SL: 15 },
+            entries: []
+          };
+          state.activeEmployeeId = newId;
+          saveState();
+          hideModal("employeeModal");
+          renderAll();
+          showBanner(`Created leave ledger for ${name}.`, "success");
+        });
+
+        // Balance modal
+        document.getElementById("btnCloseBalanceModal").addEventListener("click", () => hideModal("balanceModal"));
+        document.getElementById("btnCancelBalanceModal").addEventListener("click", () => hideModal("balanceModal"));
+        document.getElementById("balanceForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const emp = getCurrentEmployee();
+          const formData = new FormData(e.target);
+          emp.entitlements = {
+            FL: parseFloat(formData.get("ent_FL")) || 0,
+            VL: parseFloat(formData.get("ent_VL")) || 0,
+            EL: parseFloat(formData.get("ent_EL")) || 0,
+            WL: parseFloat(formData.get("ent_WL")) || 0,
+            SPL: parseFloat(formData.get("ent_SPL")) || 0,
+            SL: parseFloat(formData.get("ent_SL")) || 0
+          };
+          saveState();
+          hideModal("balanceModal");
+          renderAll();
+          showBanner("Updated leave credits and balances.", "success");
+        });
+
+        // Filters & Labels
+        document.getElementById("asOfDateInput").addEventListener("change", (e) => {
+          state.asOfDate = e.target.value;
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("btnClearAsOf").addEventListener("click", () => {
+          state.asOfDate = "";
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("categoryFilterSelect").addEventListener("change", (e) => {
+          categoryFilter = e.target.value;
+          renderAll();
+        });
+
+        document.getElementById("page2LabelInput").addEventListener("input", (e) => {
+          state.page2Label = e.target.value;
+          saveState();
+          renderAll();
+        });
+
+        // Print, Export, Import, Reset
+        document.getElementById("btnPrintRecord").addEventListener("click", () => {
+          window.print();
+        });
+
+        document.getElementById("btnExportJson").addEventListener("click", exportJson);
+        document.getElementById("btnExportCsv").addEventListener("click", exportCsv);
+
+        document.getElementById("importFileInput").addEventListener("change", (e) => {
+          if (e.target.files && e.target.files[0]) {
+            handleImportFile(e.target.files[0]);
+            e.target.value = "";
+          }
+        });
+
+        document.getElementById("btnResetSample").addEventListener("click", () => {
+          state = createSampleData();
+          categoryFilter = "ALL";
+          saveState();
+          renderAll();
+          showBanner("Restored default sample record for EULO B. BASAS (28.5 Days total).", "info");
+        });
+
+        document.getElementById("btnDismissBanner").addEventListener("click", () => {
+          document.getElementById("statusBanner").classList.add("hidden");
+        });
+      }
+
+      // Initialize app
+      bindEvents();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
